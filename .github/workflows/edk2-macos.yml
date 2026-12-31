@@ -1,0 +1,44 @@
+name: edk2-macos
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - name: Checkout edk2-gunyah (macOS branch)
+        uses: actions/checkout@v4
+        with:
+          repository: Droid-VM/edk2-gunyah
+          ref: macOS
+          fetch-depth: 0
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q iasl gcc uuid-dev
+
+      - name: Build edk2-macos.fd (VIRTIO_GPU_ENABLE=FALSE)
+        run: |
+          chmod +x ./build.sh
+          ./build.sh -D PCI_CAM_MODE=FALSE -D VIRTIO_GPU_ENABLE=FALSE
+          cp edk2-gunyah.fd edk2-macos.fd
+          sha256sum edk2-macos.fd
+
+      - name: Publish Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete edk2-macos --yes --cleanup-tag >/dev/null 2>&1 || true
+          gh release create edk2-macos --prerelease --title "edk2-macos.fd (VIRTIO_GPU_ENABLE=FALSE)" --notes "Built from Droid-VM/edk2-gunyah macOS branch" edk2-macos.fd
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: edk2-macos-fd
+          path: edk2-macos.fd
