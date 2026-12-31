@@ -1,0 +1,64 @@
+name: kernel-8gb
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  ARTIFACT_KEY: ${{ secrets.ARTIFACT_KEY }}
+  GH_TOKEN: ${{ github.token }}
+  MACOS_CCACHE: /usr/bin/ccache
+  CCACHE_MAXSIZE: 2G
+  TAG: '27.2'
+
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/ws/.ccache
+    steps:
+      - name: Workspace
+        run: sudo mkdir -p /mnt/ws && sudo chown "$(id -u):$(id -g)" /mnt/ws && mkdir -p ws && sudo mount --bind /mnt/ws ws
+      - uses: actions/checkout@v4
+        with:
+          path: ws
+      - uses: ./ws/.github/actions/host
+      - uses: actions/cache@v4
+        with:
+          path: ws/toolchains
+          key: toolchains-${{ env.TOOLCHAIN_KEY }}
+      - uses: actions/cache@v4
+        with:
+          path: ws/.ccache
+          key: ccache-kernel-${{ github.run_id }}
+          restore-keys: ccache-kernel-
+      - uses: actions/cache@v4
+        with:
+          path: ws/out/x12377/kdk
+          key: kdk-${{ env.KDK_KEY }}
+      - name: Build environment
+        working-directory: ws
+        run: |
+          python3 scripts/setup-env.py toolchain
+          python3 scripts/setup-env.py x12377
+          python3 scripts/setup-env.py sources --part kernel
+      - name: The inputs' small part
+        working-directory: ws
+        run: |
+          scripts/ci-blob.sh fetch "inputs-$TAG-$INPUTS_KEY" small.tar.zst.enc .
+      - name: Kernel, kexts, collection
+        working-directory: ws
+        run: |
+          python3 scripts/product.py kernel
+          python3 scripts/product.py kexts
+          python3 scripts/product.py kc
+          CI_BLOB_CHUNK=100G scripts/ci-blob.sh pack "$RUNNER_TEMP/kc/kc.tar.zst.enc" . out/k27/kc-k27.bin
+          ccache -s
+      - name: Publish release
+        run: |
+          gh release delete kc-8gb --repo "${{ github.repository }}" --yes --cleanup-tag >/dev/null 2>&1 || true
+          gh release create kc-8gb --repo "${{ github.repository }}" --prerelease --title "k27 27.2 kernel (BOOTSTRAP_TABLE_SIZE=24 for 8GB RAM)" --notes "Encrypted kc-k27.bin"
+          gh release upload kc-8gb --repo "${{ github.repository }}" "$RUNNER_TEMP"/kc/*
