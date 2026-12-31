@@ -34,8 +34,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete edk2-macos --yes --cleanup-tag >/dev/null 2>&1 || true
-          gh release create edk2-macos --prerelease --title "edk2-macos.fd (VIRTIO_GPU_ENABLE=FALSE)" --notes "Built from Droid-VM/edk2-gunyah macOS branch" edk2-macos.fd
+          gh release delete edk2-macos --repo "${{ github.repository }}" --yes --cleanup-tag >/dev/null 2>&1 || true
+          gh release create edk2-macos --repo "${{ github.repository }}" --prerelease --title "edk2-macos.fd (VIRTIO_GPU_ENABLE=FALSE)" --notes "Built from Droid-VM/edk2-gunyah macOS branch" edk2-macos.fd
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
